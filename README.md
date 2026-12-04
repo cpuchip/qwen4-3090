@@ -197,6 +197,30 @@ The result (81 tensors, 790.5 MB) has the same tokens, types, merges, pre-tokeni
 ggml-org target GGUF ([convert/vocabcmp.py](convert/vocabcmp.py)), plus mask 248077, target layers
 [20, 24, 28, 32, 36] and block size 8.
 
+## What others report (day one)
+
+- **Unsloth** ([guide](https://unsloth.ai/docs/models/qwen4)), its own numbers:
+  - *Expert cache:* when the model doesn't fit, `--moe-cache-mib` is about 2x. Decode on 24 GB is 131-138 tok/s
+    with the cache against 69-72 without; 16 GB 127 against 70; 8 GB 95 against 53.
+  - *MTP:* 1.2-1.3x on code at n-max 1-3, greedy, thinking off. Acceptance is 0.89 at n-max 1, 0.68 at 2 and
+    0.48-0.51 at 3; they recommend `--spec-draft-n-max 2`.
+  - *Our runs:* 1.48x for the cache on Q8_0, and MTP at n-max 3 accepted 0.403 at T 1.0 with thinking on.
+- **The Dark Factory** ([video](https://www.youtube.com/watch?v=hiKaZa2NZjY)): 136 blind-graded jobs (coding,
+  everyday, factory, transfer, trust).
+  - Scores: Qwen4 4-bit 106, 2-bit 107, 1-bit 98. Qwen3.8-27B 111, Inkling 2 Mini 113, GLM-5.3 Flash 113,
+    Qwen3.6-35B-A3B 89.
+  - Head to head with Qwen3.8, Qwen4 won 10 jobs to 15 (a sign test gives about p 0.42).
+  - Qwen4 used the fewest tokens per job (about 6,500, against 8,500 for Qwen3.8). We see the same short
+    thinking.
+- **SimplyExplain** ([video](https://www.youtube.com/watch?v=Tnq9WQXuPv8)): a guide compiled from the model card,
+  ggml-org, Unsloth and Artificial Analysis, with no tests of its own. It recommends Unsloth's UD-IQ4_XS (about
+  20.5 GB) for 24 GB cards.
+- **Hugging Face** ([blog](https://huggingface.co/blog/qwen4)) on the architecture:
+  - Each QSA query picks up to 512 groups of 4 tokens, so 2,048 tokens.
+  - Each token carries 4 residual streams.
+  - The 20.5B PLE table is read 16 rows per token at layer 2.
+  - Day-0 support in transformers, llama.cpp, vLLM and SGLang.
+
 ## Predictions that failed
 
 - MTP's acceptance (0.403, predicted 0.5-0.85).
