@@ -1,0 +1,6 @@
+*.gguf
+*.safetensors
+models/
+server-*.log
+build-*.log
+__pycache__/

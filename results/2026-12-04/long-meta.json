@@ -1,0 +1,10 @@
+{
+ "target": 1000000,
+ "prompt_tokens": 982210,
+ "needle_at_token": 114740,
+ "needle_depth": 0.1168,
+ "files_used": 271,
+ "first_file": ".github/pull_request_template.md",
+ "last_file": "examples/llama-eval/llama-server-simulator.py",
+ "chars": 3614059
+}

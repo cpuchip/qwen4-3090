@@ -1,0 +1,202 @@
+# Qwen4-35B-A3B on one RTX 3090
+
+How to run [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) on a single 24 GB RTX 3090, and what each
+setup measured. The model came out on 2026-12-03, and everything here was measured on 2026-12-04, its first full day.
+Every number is from a run whose output is in [results/](results/). Predictions were written down before each run;
+where one failed, this file says so.
+
+This is a working repo: the vLLM path, the W4A16/W4A8 checkpoints and the quality comparison are still being run
+(see [Next](#next)).
+
+## The box
+
+| | |
+|---|---|
+| GPU | RTX 3090, 24 GB (sm86), driver 610.57.04, PCIe 4.0 x16 |
+| CPU / RAM | Threadripper PRO 3975WX (32 cores), 152 GiB DDR4-3200 in 8 channels |
+| Runtime | upstream llama.cpp **b12973** (59b716523, 4 commits past "model: qwen4", #33626), CUDA 12.6 build, sm86 |
+| Model | [ggml-org/Qwen4-35B-A3B-GGUF](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF) at 13973011 |
+
+Files used, checked against Hugging Face's LFS sha256:
+
+| File | Size | sha256 |
+|---|---|---|
+| Qwen4-35B-A3B-Q4_K_M.gguf | 36,007,915,136 B | 064e8f1c…197dea |
+| Qwen4-35B-A3B-Q8_0.gguf | 59,402,710,432 B | 346e6363…7d23b0 |
+| mtp-Qwen4-35B-A3B-Q4_K_M.gguf | 1,288,913,120 B | f77f3514…e54330 |
+| RadixArk/Qwen4-35B-A3B-Dflash2 model.safetensors (cb9d9b2) | 790,326,352 B | 50dd263e…3dc9d |
+
+What fits where. The 20B n-gram table (`per_layer_token_embd`) is read lazily from disk by default
+(`--lazy-mode auto`), so it never needs VRAM:
+
+| | Q4_K_M | Q8_0 |
+|---|---|---|
+| routed experts | 18.16 GiB (≈0.45 per layer) | 31.88 GiB (0.797 per layer) |
+| everything else | 2.25 GiB | 3.17 GiB |
+| n-gram table (lazy) | 13.11 GiB | 20.27 GiB |
+
+Only 10 of the 40 layers keep full attention (QSA), with 2 KV heads, so the cache is small: about **13.6 KB per
+token at q8_0**, including QSA's indexer cache.
+
+## Recipes
+
+All use `scripts/serve.sh` (set `LLAMA_DIR` to the llama.cpp build folder and `MODELS` to your model folder). Decode
+numbers are medians of 8 requests (4 prompts × 2 seeds, thinking on, T 1.0 / top_p 0.95 / top_k 20, 1,024 tokens),
+unless a row says otherwise.
+
+### 1. Fast: everything on the card (up to about 128K context)
+
+```bash
+serve.sh fast -ngl all -c 8192 -fa on
+```
+
+- 21,370 MiB at 8K. `llama-bench` tg128 **133.82 ± 0.07 tok/s**, pp512 **4,045 tok/s**. Chat decode 126.3 tok/s.
+- Add `-ctk q8_0 -ctv q8_0` for long windows: 131,072 tokens fit with everything on the card (23,294 MiB); 196,608
+  doesn't.
+- Answers checked: "Paris", "391" (17 × 23) and a correct `s[::-1]` function.
+
+### 2. One user, faster: speculative decoding
+
+| Setup | tok/s | vs. none | accepted/drafted | tokens per verify |
+|---|---|---|---|---|
+| none | 126.3 | 1.00x | | 1 |
+| MTP (`-md mtp-…Q4_K_M.gguf --spec-type draft-mtp --spec-draft-n-max 3`) | 146.5 | 1.16x | 0.403 | 2.21 |
+| DFlash2, n-max 7 (llama.cpp's documented setting) | 133.0 | 1.05x | 0.205 | 2.43 |
+| **DFlash2, n-max 4** (`--spec-type draft-dflash2 --spec-draft-n-max 4`) | **155.3** | **1.23x** | 0.350 | 2.40 |
+
+- DFlash2 at n-max 7 helps math (about 1.6x) and code, but drafting is wasted on prose and explanations: they ran
+  *slower* than no speculation. n-max 4 keeps every prompt at or above the no-draft speed.
+- Probabilistic draft sampling (`--spec-draft-sampling probabilistic`) didn't help: 1.03x.
+- Greedy requests reach 3.39 tokens per step on code and 3.60 on math. RadixArk reports 4.93 (HumanEval) and 5.80
+  (GSM8K) with its NVFP4 target in SGLang. **The Q8_0 target accepts the same as Q4_K_M** (2.59 against 2.60
+  pooled), so quantization isn't the gap.
+
+### 3. Edits and agents: add n-gram lookup
+
+When the answer repeats its input (code edits, quoting, agent loops), drafting from the context itself is the big win:
+
+```bash
+serve.sh edit -ngl all -c 16384 -fa on -md DFlash2.gguf --spec-type draft-dflash2,ngram-mod --spec-draft-n-max 4
+```
+
+Rewriting a 130-line Python file with a comment above every function (`scripts/editbench.py`, 4 requests):
+
+| Setup | tok/s per request |
+|---|---|
+| none | 123 / 118 / 112 / 101 |
+| DFlash2 n-max 4 | 134 / 120 / 143 / 128 |
+| **DFlash2 n-max 4 + ngram-mod** | **220 / 471 / 268 / 515** (accept 0.64-0.84) |
+
+It costs about 14% on open-ended prompts (125.9 against 146.9 under the same CPU load), so switch it per workload.
+This is the llama.cpp version of HyperQwen's `LOOKUP=1`.
+
+### 4. Many users at once
+
+```bash
+serve.sh multi -ngl all -c 32768 -np 4 -fa on      # 4 slots of 8K
+```
+
+Aggregate decode over 512-token answers (`scripts/concbench.py`):
+
+| Streams | none | MTP | DFlash2 n-max 4 |
+|---|---|---|---|
+| 1 | 119.9 | 125.8 | 136.6 |
+| 2 | 201.0 | 179.2 | 180.6 |
+| 3 | 243.5 | 221.6 | 222.6 |
+| 4 | **282.9** (74.9 per stream) | 234.5 | 196.3 |
+
+**Turn speculation off when serving more than one stream.** It loses from 2 streams up, and DFlash2 is 31% behind
+at 4.
+
+### 5. Long context: move experts to system RAM
+
+| Window (q8_0 K/V) | `--n-cpu-moe` | VRAM |
+|---|---|---|
+| 128K | 0 | 23,294 MiB |
+| 256K | 4 | 23,528 MiB |
+| 512K | 16 | 22,578 MiB (12 doesn't fit) |
+| 1M | 36 | 22,146 MiB (32 fits at 24,006 MiB, too tight for long reads) |
+
+```bash
+serve.sh long -ngl all --n-cpu-moe 40 -c 1048576 -ctk q8_0 -ctv q8_0 -fa on --fit off -b 1024 -ub 1024
+```
+
+- The full 1,048,576 window loads at 20,154 MiB with all experts in RAM. KV is 10,880 MiB, plus 2,720 MiB for the
+  indexer.
+- **Needle test:** a 982,231-token prompt (271 llama.cpp source files) with one made-up sentence at 11.7% depth.
+  The answer was exact (`7319-ALPHA-4826`). Reading took 25.3 min (645.8 tok/s); decode at that depth was 10.7 tok/s.
+- Use `-ub 1024`, not 2048, at 1M: at 2048 the compute buffer outgrew the card at 860K tokens (cudaMalloc OOM).
+- With all experts in RAM and a short context: tg128 36.13 tok/s, pp512 623.
+
+### 6. Q8_0 (near-lossless) with the MoE expert cache
+
+Q8_0 needs about 35 GiB resident, so it can't sit on the card. llama.cpp's `--moe-cache-mib` keeps the hot experts
+in VRAM; this is the same idea as codacus's cache, which we ran on Qwen3.8-Flash-Next:
+
+```bash
+MODEL=…/Qwen4-35B-A3B-Q8_0.gguf serve.sh q8 -ngl all --n-cpu-moe 40 --moe-cache-mib 20000 -c 8192 -fa on --fit off
+```
+
+| Setup | tok/s |
+|---|---|
+| fixed split: `--n-cpu-moe 16`, no cache | 53.4 |
+| `--n-cpu-moe 24` + 6,000 MiB cache | 55.7 |
+| `--n-cpu-moe 40` + 18,000 MiB cache | 70.0 |
+| **`--n-cpu-moe 40` + 20,000 MiB cache, warm** | **79.1** (75.5-86.3) |
+
+The cache warms up over the first requests. These runs had a compile job beside them (load 12-33), and speeds were
+flat across that range. A full compile at load 50+ made CPU-expert decode collapse, so run this on a quiet box.
+
+## DFlash2 for llama.cpp: converting the drafter
+
+RadixArk publishes the drafter for SGLang only (one BF16 safetensors file). llama.cpp b12973 converts DFlash2
+drafters with `convert_hf_to_gguf.py <draft> --target-model-dir <target>`, but for a Qwen4 target it fails twice:
+
+1. `DFlashModel.set_vocab` calls `Qwen4ExpTextModel.set_vocab(self)`, which uses `super()` and raises "obj must be an
+   instance or subtype of type". [convert/driver.py](convert/driver.py) replays the target's own vocab path with
+   explicit class calls, without editing upstream files.
+2. The target's `tokenizer-compat/tokenizer_config.json` names transformers-5's `TokenizersBackend`, while the
+   converter pins transformers 4.57.6. Stage a copy of the target's config and tokenizer files (no weights needed),
+   with only that field changed to `PreTrainedTokenizerFast`.
+
+```bash
+docker build -t qwen4-convert convert/        # llama.cpp's converter + CPU torch; run it with --network none
+docker run --rm --network none --user 1000:1000 -e HOME=/tmp --entrypoint python3 \
+  -v $PWD/convert:/work:ro -v <draft>:/draft:ro -v <staged target meta>:/target:ro -v <out>:/out \
+  qwen4-convert /work/driver.py /draft --target-model-dir /target --outtype bf16 --outfile /out/Qwen4-35B-A3B-DFlash2-BF16.gguf
+```
+
+The result (81 tensors, 790.5 MB) has the same tokens, types, merges, pre-tokenizer (`qwen4`) and special ids as the
+ggml-org target GGUF ([convert/vocabcmp.py](convert/vocabcmp.py)), plus mask 248077, target layers
+[20, 24, 28, 32, 36] and block size 8.
+
+## Predictions that failed
+
+- MTP's acceptance (0.403, predicted 0.5-0.85).
+- DFlash2 at n-max 7 (1.05x and 2.43 tokens per step, predicted 1.2-2.5x and 2.5-5).
+- Speculation under concurrency: predicted within ±15% of no speculation at 4 streams, measured -17% (MTP) and
+  -31% (DFlash2).
+- 1M long read: predicted 800-2,500 tok/s and 15-35 tok/s decode, measured 646 and 10.7 (at ub 1024).
+- Q8_0 should raise DFlash2's acceptance: it didn't.
+
+## Next
+
+- vLLM, through PR [#71659](https://github.com/vllm-project/vllm/pull/71659) (open), with RadixArk's NVFP4
+  checkpoint. NVFP4 runs weight-only through Marlin on the 3090 and 4090, since neither has FP4 tensor cores.
+- An int4 W4A16 checkpoint, and W4A8 (Marlin int8 activations), the HyperQwen levers for concurrency.
+- Quality: T76's math protocol (400 held-out problems, 16K budget), against Qwen3.8-Flash-Next (272/400) and
+  Qwen3.8-27B (255/254).
+
+## Scripts
+
+| | |
+|---|---|
+| `scripts/serve.sh` | starts llama-server on 127.0.0.1:18060 with a label and logs |
+| `scripts/waitready.sh` | waits for /health, fails on OOM in the log |
+| `scripts/specbench.py ARM [greedy]` | the 8-request single-user workload |
+| `scripts/summarize.py ARM...` | medians, ratios, and acceptance from the server's own timing lines |
+| `scripts/concbench.py ARM 1,2,3,4` | concurrent streams, prompts rotated, 512 tokens each |
+| `scripts/editbench.py ARM [TEXT_ROOT]` | the edit workload (the answer repeats its input) |
+| `scripts/buildlong.py TARGET [TEXT_ROOT]`, `longread.py` | the long needle prompt and its run |
+| `convert/` | the DFlash2 converter image, driver, vocabulary check and size report |
+| `vllm/build-vllm-pr.sh` | builds the vLLM PR image for sm86 + sm89 |

@@ -1,0 +1,27 @@
+{
+ "ended": "2026-12-04T05:33:59Z",
+ "wall_s": 1537.4,
+ "content": "7319-ALPHA-4826",
+ "reasoning_chars": 637,
+ "reasoning_tail": "me to recall what was stated. There's no harm in answering a factual recall question about text in the document. It's not an action with consequences. I should answer: 7319-ALPHA-4826.\n\nI should note it's from an inserted line, but the user just wants the code. Reply with the code only as requested.",
+ "finish": "stop",
+ "usage": {
+  "completion_tokens": 173,
+  "prompt_tokens": 982231,
+  "total_tokens": 982404,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  }
+ },
+ "timings": {
+  "cache_n": 0,
+  "prompt_n": 982231,
+  "prompt_ms": 1520878.738,
+  "prompt_per_token_ms": 1.548392117536506,
+  "prompt_per_second": 645.8312391766766,
+  "predicted_n": 173,
+  "predicted_ms": 16047.942,
+  "predicted_per_token_ms": 93.30198837209302,
+  "predicted_per_second": 10.717885196743607
+ }
+}

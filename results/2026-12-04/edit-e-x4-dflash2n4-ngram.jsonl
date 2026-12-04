@@ -1,0 +1,4 @@
+{"arm": "e-x4-dflash2n4-ngram", "file": "conversion/gpt_oss.py", "seed": 21, "n": 2006, "tps": 219.99436024433086, "draft_n": 2682, "draft_acc": 1728, "finish": "stop", "load": "11.94"}
+{"arm": "e-x4-dflash2n4-ngram", "file": "scripts/sync_vendor.py", "seed": 21, "n": 1961, "tps": 471.01967348243346, "draft_n": 2244, "draft_acc": 1888, "finish": "stop", "load": "11.62"}
+{"arm": "e-x4-dflash2n4-ngram", "file": "conversion/gpt_oss.py", "seed": 22, "n": 1892, "tps": 268.20754810644905, "draft_n": 2700, "draft_acc": 1662, "finish": "stop", "load": "10.36"}
+{"arm": "e-x4-dflash2n4-ngram", "file": "scripts/sync_vendor.py", "seed": 22, "n": 2012, "tps": 515.2136625132742, "draft_n": 2384, "draft_acc": 1918, "finish": "stop", "load": "10.36"}
