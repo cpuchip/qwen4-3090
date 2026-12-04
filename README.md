@@ -147,6 +147,18 @@ MODEL=…/Qwen4-35B-A3B-Q8_0.gguf serve.sh q8 -ngl all --n-cpu-moe 40 --moe-cach
 The cache warms up over the first requests. These runs had a compile job beside them (load 12-33), and speeds were
 flat across that range. A full compile at load 50+ made CPU-expert decode collapse, so run this on a quiet box.
 
+## Quality
+
+HyperQwen's quality battery (GSM8K, IFBench, perplexity), run the same way here. GSM8K is the first 200 test
+questions, greedy, thinking off, 768 tokens ([scripts/quality_gsm8k.py](scripts/quality_gsm8k.py)).
+
+| Model / setup | GSM8K (200) |
+|---|---|
+| **Qwen4-35B-A3B Q4_K_M**, llama.cpp b12973, q8_0 K/V, 4 slots | **97.0%** (194/200, 183 tokens on average) |
+| Qwen3.8-27B, HyperQwen W4A16 stack (its README) | 96.5% |
+
+IFBench, perplexity and the T76 math run (400 problems, against Qwen3.8-Flash-Next and Qwen3.8-27B) are in progress.
+
 ## DFlash2 for llama.cpp: converting the drafter
 
 RadixArk publishes the drafter for SGLang only (one BF16 safetensors file). llama.cpp b12973 converts DFlash2
