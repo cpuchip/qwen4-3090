@@ -191,7 +191,33 @@ less: the median finished answer used 1,022 tokens, thinking included. The raw a
 [results/2026-12-04/t76-llamacpp-q4km.jsonl](results/2026-12-04/t76-llamacpp-q4km.jsonl); the comparison runs
 come from our earlier private runs and aren't included.
 
-IFBench is in progress.
+### Instruction following (IFBench)
+
+AllenAI's IFBench (300 prompts, data and grader at commit 36e538d6, graded offline), thinking at the template's
+default effort (high), the model card's thinking-mode sampling (T 1.0, top-p 0.95, top-k 20), seed = the line,
+16,384 tokens ([scripts/ifbench_generate.py](scripts/ifbench_generate.py)). Same server as T76.
+
+| | prompt-level | instruction-level |
+|---|---|---|
+| **Qwen4-35B-A3B Q4_K_M, strict** | **39.0** (117/300) | 42.4 |
+| Qwen4-35B-A3B Q4_K_M, loose | 48.0 | 50.6 |
+| Qwen3.8-27B, HyperQwen W4A16 stack, strict (its docs; xhigh effort, an older IFBench commit) | 78.3 | 79.9 |
+
+Qwen4 is far behind the 27B here, the reverse of the math result. What we checked:
+
+- **The failures are real.** In the keyword-count prompts the answers miss the exact count by one or two (4 uses
+  where 5 were asked for). The grader isn't misreading them.
+- **The token budget doesn't explain it.** 32 answers spent all 16,384 tokens thinking and gave no answer; 6 more
+  were cut off. Even if all 32 had passed, the score would be 49.7%. The model card recommends far longer budgets
+  (262,144 reasoning tokens), so this run understates Qwen4 a little.
+- **It depends on the kind of constraint.** The file runs in category order. Prompts 0-99 (counting and format)
+  pass 56%, 100-199 (format, ratios, sentences) 43%, and 200-299 (mostly word-level constraints) 18%, with 20 of
+  the 32 empty answers there.
+- **Effort is the open difference.** HyperQwen ran the 27B at its default, xhigh; Qwen4's default is high. A
+  paired xhigh run on prompts 0-99 is in progress.
+
+Qwen's own benchmark chart for Qwen4 doesn't include IFBench, so there's no vendor number to compare. The raw
+responses, per-prompt metadata and the grader's report are in [results/2026-12-04/](results/2026-12-04/).
 
 ## DFlash2 for llama.cpp: converting the drafter
 
@@ -283,7 +309,7 @@ with the non-expert layers quantized too, or two cards.
 
 ## Next
 
-- IFBench on Q4_K_M (running).
+- IFBench at xhigh effort on prompts 0-99, paired with the high run (running).
 - MTP at n-max 1 and 2 (Unsloth recommends 2; we measured 3).
 
 ## Scripts
