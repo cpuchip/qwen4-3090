@@ -172,7 +172,26 @@ Perplexity, HyperQwen's windows (40 × 1,200 characters each of wikitext-2, Dani
 \*Code windows come from each vLLM version's own `v1/core` source, so code doesn't compare across reports. On
 English Qwen4 is about level with the 27B; on Danish it's much weaker.
 
-IFBench and the T76 math run (400 problems, against Qwen3.8-Flash-Next and Qwen3.8-27B) are in progress.
+### Competition math (T76 protocol)
+
+400 problems from a fixed held-out split of DeepScaleR-Preview (agentica-org; our seed-76 sample), thinking on,
+temperature 0.6, top-p 0.95, top-k 20, seed = the problem's id, a 16,384-token budget. Answers are graded with
+math-verify 0.9.0. An answer is "open" when the budget ran out before any answer text. Qwen4 ran as Q4_K_M on
+llama.cpp b12973, 4 slots, q8_0 K/V, all on the card (65.5 tok/s median decode per request, 4 at once).
+
+| Model | Correct (of 400) | Open | Paired with Qwen4 (only Qwen4 right / only the other right) |
+|---|---|---|---|
+| **Qwen4-35B-A3B Q4_K_M** | **282** (70.5%) | 25 | |
+| Qwen3.8-Flash-Next | 272 | 46 | 28 / 18, sign test p 0.18 (not significant) |
+| Qwen3.8-27B, boot 1 | 255 | 63 | 42 / 15, p 0.0005 |
+| Qwen3.8-27B, boot 2 | 254 | 63 | 45 / 17, p 0.0005 |
+
+The predictions were written down before the run: 250-300 correct and at most 63 open. Both held. Qwen4 thinks
+less: the median finished answer used 1,022 tokens, thinking included. The raw answers are in
+[results/2026-12-04/t76-llamacpp-q4km.jsonl](results/2026-12-04/t76-llamacpp-q4km.jsonl); the comparison runs
+come from our earlier private runs and aren't included.
+
+IFBench is in progress.
 
 ## DFlash2 for llama.cpp: converting the drafter
 
@@ -210,6 +229,8 @@ ggml-org target GGUF ([convert/vocabcmp.py](convert/vocabcmp.py)), plus mask 248
   - Scores: Qwen4 4-bit 106, 2-bit 107, 1-bit 98. Qwen3.8-27B 111, Inkling 2 Mini 113, GLM-5.3 Flash 113,
     Qwen3.6-35B-A3B 89.
   - Head to head with Qwen3.8, Qwen4 won 10 jobs to 15 (a sign test gives about p 0.42).
+  - Our T76 math run has the opposite order: Qwen4 282 of 400 against the 27B's 255 and 254 (p 0.0005 paired).
+    Which is stronger depends on the task.
   - Qwen4 used the fewest tokens per job (about 6,500, against 8,500 for Qwen3.8). We see the same short
     thinking.
 - **SimplyExplain** ([video](https://www.youtube.com/watch?v=Tnq9WQXuPv8)): a guide compiled from the model card,
@@ -262,9 +283,8 @@ with the non-expert layers quantized too, or two cards.
 
 ## Next
 
-- IFBench and T76 math on Q4_K_M.
-- Quality: T76's math protocol (400 held-out problems, 16K budget), against Qwen3.8-Flash-Next (272/400) and
-  Qwen3.8-27B (255/254).
+- IFBench on Q4_K_M (running).
+- MTP at n-max 1 and 2 (Unsloth recommends 2; we measured 3).
 
 ## Scripts
 

@@ -1,0 +1,10 @@
+Timeout is disabled as parsing_timeout is None or <= 0, you must provide                         the logic for timeout interuption yourself to prevent code getting stuck.
+Timeout is disabled as timeout_seconds is None or <= 0, you must provide                         the logic for timeout interuption yourself to prevent code getting stuck.
+Qwen4-35B-A3B Q4_K_M: n 400 (+0 errors) correct 282 (70.5%) open 25 looping 0 finished 375 (median 1022 tokens) tokens 1,123,054
+  correct among finished 282/375 = 75.2%
+27B arm2: correct 255 open 63 | paired (400): Qwen4 only 42, 27B arm2 only 15, sign p 0.0005
+27B n2a: correct 254 open 63 | paired (400): Qwen4 only 45, 27B n2a only 17, sign p 0.0005
+Flash-Next: correct 272 open 46 | paired (400): Qwen4 only 28, Flash-Next only 18, sign p 0.1839
+Q10 predictions (board, before the run):
+  correct 250-300: 282 -> HELD
+  open at most 63: 25 -> HELD
