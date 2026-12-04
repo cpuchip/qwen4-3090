@@ -1,0 +1,8 @@
+{"tag": "v-w4a16-off5", "prompt": "code", "seed": 11, "n": 830, "tps": 19.876816783609794, "ttft": 0.172, "wall": 41.93, "finish": "stop"}
+{"tag": "v-w4a16-off5", "prompt": "math", "seed": 11, "n": 673, "tps": 19.891334685970563, "ttft": 0.262, "wall": 34.096, "finish": "stop"}
+{"tag": "v-w4a16-off5", "prompt": "prose", "seed": 11, "n": 1024, "tps": 19.85970048774552, "ttft": 0.186, "wall": 51.698, "finish": "length"}
+{"tag": "v-w4a16-off5", "prompt": "explain", "seed": 11, "n": 1024, "tps": 19.859227754618303, "ttft": 0.141, "wall": 51.654, "finish": "length"}
+{"tag": "v-w4a16-off5", "prompt": "code", "seed": 12, "n": 1024, "tps": 19.854751187926198, "ttft": 0.144, "wall": 51.669, "finish": "length"}
+{"tag": "v-w4a16-off5", "prompt": "math", "seed": 12, "n": 733, "tps": 19.888354307321134, "ttft": 0.212, "wall": 37.068, "finish": "stop"}
+{"tag": "v-w4a16-off5", "prompt": "prose", "seed": 12, "n": 1005, "tps": 19.877554811288466, "ttft": 0.186, "wall": 50.746, "finish": "stop"}
+{"tag": "v-w4a16-off5", "prompt": "explain", "seed": 12, "n": 1024, "tps": 19.854784170802787, "ttft": 0.187, "wall": 51.712, "finish": "length"}

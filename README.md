@@ -155,9 +155,24 @@ questions, greedy, thinking off, 768 tokens ([scripts/quality_gsm8k.py](scripts/
 | Model / setup | GSM8K (200) |
 |---|---|
 | **Qwen4-35B-A3B Q4_K_M**, llama.cpp b12973, q8_0 K/V, 4 slots | **97.0%** (194/200, 183 tokens on average) |
+| **Qwen4-35B-A3B NVFP4** (RadixArk), vLLM PR #71659 | **98.5%** (197/200; paired with Q4_K_M: 3 vs 0, not significant) |
 | Qwen3.8-27B, HyperQwen W4A16 stack (its README) | 96.5% |
 
-IFBench, perplexity and the T76 math run (400 problems, against Qwen3.8-Flash-Next and Qwen3.8-27B) are in progress.
+Perplexity, HyperQwen's windows (40 × 1,200 characters each of wikitext-2, Danish fineweb-2, Python source;
+[scripts/quality_ppl.py](scripts/quality_ppl.py)), through vLLM's `prompt_logprobs`:
+
+| Checkpoint / MoE kernel | en | da | code* | all |
+|---|---|---|---|---|
+| NVFP4 (RadixArk), Marlin FP4 weight-only | 11.17 | 18.79 | 4.95 | 10.98 |
+| W4A16 (Tech2wild, int4 g32), Marlin | 11.18 | 19.08 | 4.93 | 11.04 |
+| W4A16 (same), Humming | 11.15 | 18.96 | 4.93 | 11.00 |
+| **W4A8** (same, Humming, int8 activations) | 11.21 | 18.98 | 4.93 | 11.03 (+0.26% vs Humming W4A16) |
+| Qwen3.8-27B, HyperQwen W4A16 (its docs) | 10.68 | 10.85 | 3.05* | 8.04 |
+
+\*Code windows come from each vLLM version's own `v1/core` source, so code doesn't compare across reports. On
+English Qwen4 is about level with the 27B; on Danish it's much weaker.
+
+IFBench and the T76 math run (400 problems, against Qwen3.8-Flash-Next and Qwen3.8-27B) are in progress.
 
 ## DFlash2 for llama.cpp: converting the drafter
 
@@ -191,11 +206,39 @@ ggml-org target GGUF ([convert/vocabcmp.py](convert/vocabcmp.py)), plus mask 248
 - 1M long read: predicted 800-2,500 tok/s and 15-35 tok/s decode, measured 646 and 10.7 (at ub 1024).
 - Q8_0 should raise DFlash2's acceptance: it didn't.
 
+## vLLM (PR #71659) on one 24 GB card
+
+Built from the PR head 0f18137535 with vLLM's own `docker/Dockerfile`, `torch_cuda_arch_list='8.6 8.9'`
+([vllm/build-vllm-pr.sh](vllm/build-vllm-pr.sh); `nvcc_threads=1`: two builds at `nvcc_threads=2` died on
+nondeterministic compiler crashes). Served by [vllm/vllm-serve.sh](vllm/vllm-serve.sh): offline (`--network none`),
+uid 1000, and no remote code, using these flags:
+
+```
+--language-model-only                              # the multimodal processor otherwise wants trust_remote_code
+--tokenizer /model/tokenizer-compat --tokenizer-mode hf --chat-template /model/tokenizer-compat/chat_template.jinja
+--reasoning-parser qwen4                           # tokenizer_mode auto picks qwen4, which needs the remote tokenizer
+--cpu-offload-gb 5                                 # see below
+```
+
+**Neither 4-bit checkpoint fits a 24 GB card in vLLM.** RadixArk's NVFP4 and Tech2wild's int4 W4A16 quantize only
+the routed experts; attention, linear attention, the shared expert, router, hyper-connections, embeddings and lm_head
+stay bf16. NVFP4's Marlin repack ran out of memory at 22.93 GiB allocated. `--cpu-offload-gb 5` boots, but those
+weights then cross PCIe on every step:
+
+| | single stream | 2 streams | 4 streams |
+|---|---|---|---|
+| vLLM NVFP4, 5 GB offloaded | 19.9 tok/s | 35.1 | 58.3 |
+| vLLM W4A16 / W4A8, 5 GB offloaded | 19.9 / 20.0 | | |
+| llama.cpp Q4_K_M, all on the card | 126.3 | 201.0 | 282.9 |
+
+NVFP4 has no FP4 math on the 3090 or 4090 (that's Blackwell). vLLM runs it weight-only through Marlin, with bf16
+activations. W4A8 is `--moe-backend humming` with `VLLM_HUMMING_INPUT_QUANT_CONFIG='{"dtype":"int8"}'`; the boot
+log's kernel table should read `HummingIndexedExperts [w=uint4, a=int8]`. A 24 GB vLLM setup needs a checkpoint
+with the non-expert layers quantized too, or two cards.
+
 ## Next
 
-- vLLM, through PR [#71659](https://github.com/vllm-project/vllm/pull/71659) (open), with RadixArk's NVFP4
-  checkpoint. NVFP4 runs weight-only through Marlin on the 3090 and 4090, since neither has FP4 tensor cores.
-- An int4 W4A16 checkpoint, and W4A8 (Marlin int8 activations), the HyperQwen levers for concurrency.
+- IFBench and T76 math on Q4_K_M.
 - Quality: T76's math protocol (400 held-out problems, 16K budget), against Qwen3.8-Flash-Next (272/400) and
   Qwen3.8-27B (255/254).
 
@@ -211,4 +254,6 @@ ggml-org target GGUF ([convert/vocabcmp.py](convert/vocabcmp.py)), plus mask 248
 | `scripts/editbench.py ARM [TEXT_ROOT]` | the edit workload (the answer repeats its input) |
 | `scripts/buildlong.py TARGET [TEXT_ROOT]`, `longread.py` | the long needle prompt and its run |
 | `convert/` | the DFlash2 converter image, driver, vocabulary check and size report |
-| `vllm/build-vllm-pr.sh` | builds the vLLM PR image for sm86 + sm89 |
+| `vllm/build-vllm-pr.sh`, `vllm/vllm-serve.sh` | builds the vLLM PR image for sm86 + sm89; serves it offline |
+| `scripts/vstream.py` | decode speed from streaming, for servers without timings (vLLM) |
+| `scripts/quality_gsm8k.py`, `scripts/quality_ppl.py` | HyperQwen's GSM8K and perplexity, reimplemented |
