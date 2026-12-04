@@ -213,8 +213,10 @@ Qwen4 is far behind the 27B here, the reverse of the math result. What we checke
 - **It depends on the kind of constraint.** The file runs in category order. Prompts 0-99 (counting and format)
   pass 56%, 100-199 (format, ratios, sentences) 43%, and 200-299 (mostly word-level constraints) 18%, with 20 of
   the 32 empty answers there.
-- **Effort is the open difference.** HyperQwen ran the 27B at its default, xhigh; Qwen4's default is high. A
-  paired xhigh run on prompts 0-99 is in progress.
+- **Effort doesn't explain it either.** HyperQwen ran the 27B at its default, xhigh; Qwen4's default is high. We
+  re-ran prompts 0-99 at xhigh (`--effort xhigh`, same seeds): 54% strict against high's 56% on the same prompts
+  (9 prompts only xhigh got right, 11 only high, sign test p 0.82). On these prompts xhigh doesn't make Qwen4
+  think longer (3,641 tokens per answer on average against 3,715).
 
 Qwen's own benchmark chart for Qwen4 doesn't include IFBench, so there's no vendor number to compare. The raw
 responses, per-prompt metadata and the grader's report are in [results/2026-12-04/](results/2026-12-04/).
@@ -309,7 +311,6 @@ with the non-expert layers quantized too, or two cards.
 
 ## Next
 
-- IFBench at xhigh effort on prompts 0-99, paired with the high run (running).
 - MTP at n-max 1 and 2 (Unsloth recommends 2; we measured 3).
 
 ## Scripts

@@ -1,0 +1,66 @@
+================================================================
+/w/out/ifbench-llamacpp-q4km-xhigh.responses-eval_results_strict.jsonl Accuracy Scores:
+prompt-level: 0.54
+instruction-level: 0.5675675675675675
+
+count 0.7321428571428571
+format 0.3333333333333333
+ratio 0.5
+repeat 0.2
+sentence 1.0
+words 0.6
+
+count:conjunctions 1.0
+count:keywords_multiple 0.4
+count:numbers 0.75
+count:person_names 1.0
+count:pronouns 1.0
+count:punctuation 0.5
+count:unique_word_count 1.0
+count:word_count_range 0.6666666666666666
+count:words_japanese 0.0
+format:emoji 0.5
+format:line_indent 0.2222222222222222
+format:list 0.5555555555555556
+format:newline 0.2
+format:no_bullets_bullets 0.0
+ratio:sentence_words 0.5
+repeat:repeat_change 0.3333333333333333
+repeat:repeat_simple 0.0
+sentence:keyword 1.0
+words:keywords_specific_position 0.5
+words:no_consecutive 0.3333333333333333
+words:words_position 1.0
+================================================================
+/w/out/ifbench-llamacpp-q4km-xhigh.responses-eval_results_loose.jsonl Accuracy Scores:
+prompt-level: 0.56
+instruction-level: 0.5855855855855856
+
+count 0.7321428571428571
+format 0.3888888888888889
+ratio 0.5
+repeat 0.2
+sentence 1.0
+words 0.6
+
+count:conjunctions 1.0
+count:keywords_multiple 0.4
+count:numbers 0.75
+count:person_names 1.0
+count:pronouns 1.0
+count:punctuation 0.5
+count:unique_word_count 1.0
+count:word_count_range 0.6666666666666666
+count:words_japanese 0.0
+format:emoji 0.75
+format:line_indent 0.2222222222222222
+format:list 0.5555555555555556
+format:newline 0.2
+format:no_bullets_bullets 0.0
+ratio:sentence_words 0.5
+repeat:repeat_change 0.3333333333333333
+repeat:repeat_simple 0.0
+sentence:keyword 1.0
+words:keywords_specific_position 0.5
+words:no_consecutive 0.3333333333333333
+words:words_position 1.0
