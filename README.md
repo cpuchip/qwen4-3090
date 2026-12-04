@@ -64,6 +64,20 @@ serve.sh fast -ngl all -c 8192 -fa on
 | DFlash2, n-max 7 (llama.cpp's documented setting) | 133.0 | 1.05x | 0.205 | 2.43 |
 | **DFlash2, n-max 4** (`--spec-type draft-dflash2 --spec-draft-n-max 4`) | **155.3** | **1.23x** | 0.350 | 2.40 |
 
+**MTP's draft length matters: use n-max 1 or 2, not 3.** Measured later the same day, with its own no-spec control:
+
+| MTP `--spec-draft-n-max` | tok/s | vs. none | accepted/drafted | tokens per verify |
+|---|---|---|---|---|
+| none | 123.9 | 1.00x | | 1 |
+| **1** | **160.8** | **1.30x** | 0.777 | 1.78 |
+| **2** | **159.9** | **1.29x** | 0.571 | 2.14 |
+| 3 | 144.7 | 1.17x | 0.403 | 2.21 |
+
+At n-max 1 or 2, MTP is the fastest single-user setting we measured (1.29-1.30x, against DFlash2 n-max 4's 1.23x),
+and it needs no conversion. Unsloth recommends 2. Our acceptance is lower than Unsloth's at every length (0.89 / 0.68
+/ about 0.5), because this workload samples at T 1.0 with thinking on, while theirs was greedy with thinking off.
+Fixed seeds replay, so each row is one cohort of 8 requests; read gaps under about 10% as noise.
+
 - DFlash2 at n-max 7 helps math (about 1.6x) and code, but drafting is wasted on prose and explanations: they ran
   *slower* than no speculation. n-max 4 keeps every prompt at or above the no-draft speed.
 - Probabilistic draft sampling (`--spec-draft-sampling probabilistic`) didn't help: 1.03x.
@@ -98,7 +112,7 @@ serve.sh multi -ngl all -c 32768 -np 4 -fa on      # 4 slots of 8K
 
 Aggregate decode over 512-token answers (`scripts/concbench.py`):
 
-| Streams | none | MTP | DFlash2 n-max 4 |
+| Streams | none | MTP n-max 3 | DFlash2 n-max 4 |
 |---|---|---|---|
 | 1 | 119.9 | 125.8 | 136.6 |
 | 2 | 201.0 | 179.2 | 180.6 |
@@ -251,7 +265,8 @@ ggml-org target GGUF ([convert/vocabcmp.py](convert/vocabcmp.py)), plus mask 248
     with the cache against 69-72 without; 16 GB 127 against 70; 8 GB 95 against 53.
   - *MTP:* 1.2-1.3x on code at n-max 1-3, greedy, thinking off. Acceptance is 0.89 at n-max 1, 0.68 at 2 and
     0.48-0.51 at 3; they recommend `--spec-draft-n-max 2`.
-  - *Our runs:* 1.48x for the cache on Q8_0, and MTP at n-max 3 accepted 0.403 at T 1.0 with thinking on.
+  - *Our runs:* 1.48x for the cache on Q8_0. MTP is 1.30x / 1.29x / 1.17x at n-max 1 / 2 / 3, accepting 0.777 /
+    0.571 / 0.403 at T 1.0 with thinking on.
 - **The Dark Factory** ([video](https://www.youtube.com/watch?v=hiKaZa2NZjY)): 136 blind-graded jobs (coding,
   everyday, factory, transfer, trust).
   - Scores: Qwen4 4-bit 106, 2-bit 107, 1-bit 98. Qwen3.8-27B 111, Inkling 2 Mini 113, GLM-5.3 Flash 113,
@@ -272,7 +287,8 @@ ggml-org target GGUF ([convert/vocabcmp.py](convert/vocabcmp.py)), plus mask 248
 
 ## Predictions that failed
 
-- MTP's acceptance (0.403, predicted 0.5-0.85).
+- MTP's acceptance at n-max 3 (0.403, predicted 0.5-0.85). At n-max 1 and 2 it's 0.777 and 0.571, both inside
+  the ranges preregistered for them.
 - DFlash2 at n-max 7 (1.05x and 2.43 tokens per step, predicted 1.2-2.5x and 2.5-5).
 - Speculation under concurrency: predicted within ±15% of no speculation at 4 streams, measured -17% (MTP) and
   -31% (DFlash2).
@@ -311,7 +327,7 @@ with the non-expert layers quantized too, or two cards.
 
 ## Next
 
-- MTP at n-max 1 and 2 (Unsloth recommends 2; we measured 3).
+- MTP under concurrency at n-max 1-2: the streams table above used n-max 3.
 
 ## Scripts
 
